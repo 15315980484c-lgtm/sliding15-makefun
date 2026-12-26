@@ -4,8 +4,11 @@
 
 # sliding15-makefun
 
-Optimal solver for the 4x4 sliding 15-puzzle, built for speed in pure
-Python (standard library only).
+Optimal solver for the 4x4 sliding 15-puzzle, built for speed. The
+repository is plain source text only (well under 1 MiB): `main.py`
+embeds a small C solver as a string, compiles it into a temporary
+directory at startup, and pipes stdin through it. Without a C compiler
+it falls back to a pure-Python solver (correct, but slower).
 
 ## Problem
 
@@ -38,26 +41,26 @@ pattern database**:
 
 - Tiles are partitioned into three disjoint groups of five:
   `{1,2,5,6,9}`, `{3,4,7,8,12}`, `{10,11,13,14,15}`.
-- For each group, a pattern database stores, for every placement of the
-  group's tiles plus the blank (P(16,6) = 5,765,760 abstract states),
-  the minimum number of moves *of group tiles* needed to bring them
-  home; moves of other tiles cost 0 in the abstraction. It is built by
-  0-1 BFS from the goal abstraction.
+- For each group, a pattern database stores, for every placement of
+  the group's tiles plus the blank, the minimum number of moves *of
+  group tiles* needed to bring them home; moves of other tiles cost 0
+  in the abstraction.
 - Because every real slide moves a tile of exactly one group, the sum
   of the three PDB values is an admissible heuristic, much stronger
   than Manhattan distance.
-- Storage trick: each table stores the PDB value minus the group's
-  Manhattan distance, which ranges only 0..10 and fits in a nibble.
-  The three nibble-packed tables (8 MiB each) are zlib-compressed into
-  `pdb.z` (~3.2 MB) and decompressed once at startup. The program
-  never writes files.
+- No table is shipped. The embedded C program builds the tables at
+  startup: since blank movement through other tiles is free, BFS only
+  needs canonical states (group-tile positions plus the representative
+  of the blank's free region, ~0.87M states per group instead of
+  P(16,6) = 5.76M), then fills every blank position from its region's
+  value. The second group is the left-right mirror of the first, so
+  its table is produced by reflecting the first instead of a third BFS.
 - Search is A* over the board packed into a 64-bit integer, with the
-  group indices and Manhattan distance updated incrementally per move,
-  a best-`g` dictionary for duplicate detection, and tie-breaking
-  toward larger `g`.
-
-`build_pdb.py` regenerates `pdb.z` from scratch (offline; not needed
-to run the solver).
+  group indices updated incrementally per move, an open-addressing
+  best-`g` hash for duplicate detection, and tie-breaking toward
+  larger `g`. Unsolvable boards are rejected up front by parity.
+- Fallback: with no `cc`/`gcc`/`clang` available, `main.py` runs a
+  pure-Python A* with Manhattan distance plus linear conflicts.
 
 ## Run
 
